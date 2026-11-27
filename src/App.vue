@@ -171,12 +171,17 @@ interface Setup {
   ollama_running: boolean;
   ollama_models: string[];
   clis: string[];
+  /** Ollama can be installed from Xplainer with winget (Windows). */
+  winget: boolean;
   recommended_model: string;
   recommended_size: string;
 }
 
 const setup = ref<Setup | null>(null);
 const pull = ref<{ completed: number; total: number } | null>(null);
+// winget is installing Ollama; if it fails, the official download is offered instead.
+const installingOllama = ref(false);
+const wingetFailed = ref(false);
 // The first time, the user chooses the AI; from then on Xplainer just uses it.
 const onboarding = ref(stored(ONBOARDED_KEY, "") !== "true");
 /** Subscriptions signed in (`check_accounts`); null until checked. */
@@ -419,6 +424,43 @@ async function openOllamaDownload() {
     keepChecking();
   } catch (e) {
     error.value = String(e);
+  }
+}
+
+// Installed from here: once Ollama answers, the model downloads by itself, so the user just waits.
+// Tied to the choice it was made in: choosing anything else afterwards cancels it.
+let downloadAfterInstall: number | null = null;
+function downloadIfInstalledHere() {
+  if (downloadAfterInstall === null) return;
+  if (downloadAfterInstall !== choiceRound) {
+    downloadAfterInstall = null;
+    return;
+  }
+  if (!showLocalSetup.value || setupStep.value !== "download") return;
+  downloadAfterInstall = null;
+  void downloadModel();
+}
+watch(() => showLocalSetup.value && setupStep.value === "download", downloadIfInstalledHere);
+
+async function installOllama() {
+  if (installingOllama.value) return;
+  installingOllama.value = true;
+  error.value = "";
+  const round = choiceRound;
+  try {
+    await invoke("install_ollama");
+    if (round !== choiceRound) return; // Another AI was chosen meanwhile.
+    downloadAfterInstall = round;
+    await refreshSetup();
+    // The installer starts Ollama itself; just in case it did not.
+    if (setup.value?.ollama_installed && !setup.value.ollama_running) await invoke("start_ollama").catch(() => {});
+    keepChecking();
+    downloadIfInstalledHere(); // Ollama may have been noticed already, before winget finished.
+  } catch (e) {
+    wingetFailed.value = true;
+    error.value = String(e);
+  } finally {
+    installingOllama.value = false;
   }
 }
 
@@ -1088,7 +1130,12 @@ onUnmounted(() => {
           Para explicar, Xplainer necesita un modelo de IA. Puede usar uno gratuito que funciona en tu
           ordenador, con Ollama.
         </p>
-        <template v-if="setupStep === 'install'">
+        <template v-if="setupStep === 'install' && setup.winget && !wingetFailed">
+          <p>1. Instala Ollama (gratis). Xplainer lo instala por ti con winget, el instalador de Windows.</p>
+          <button v-if="!installingOllama" @click="installOllama">Instalar Ollama</button>
+          <p v-else class="notice">Instalando Ollama… Puede tardar unos minutos.</p>
+        </template>
+        <template v-else-if="setupStep === 'install'">
           <p>1. Instala Ollama (gratis). Cuando termine, vuelve aquí: se detecta solo.</p>
           <button @click="openOllamaDownload">Descargar Ollama</button>
         </template>

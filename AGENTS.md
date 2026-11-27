@@ -10,7 +10,7 @@ Código, identificadores y commits en inglés; commits de una línea `tipo(xplai
   - Atajo global y captura de la selección (`explain_selection`, `capture_selection`).
   - Registro de peticiones y cancelación (`Answers`).
   - Proveedores: `ask_claude_code`, `ask_codex`, `ask_ollama`.
-  - Primera vez: `check_setup`, `check_accounts`, `sign_in`, `open_install_page`, `open_ollama_download`, `start_ollama`, `pull_ollama_model`.
+  - Primera vez: `check_setup`, `check_accounts`, `sign_in`, `open_install_page`, `open_ollama_download`, `install_ollama`, `start_ollama`, `pull_ollama_model`.
   - Precarga de Ollama: `preload_ollama`, `ollama_loaded`.
   - Alt+X dentro del recuadro (`popup_is_foreground`) emite `explain-deeper` en vez de `explain`.
   - Recorte con OCR: `snip_screen`, `recognize_text`, `rows`, `explain_snip`.
@@ -77,7 +77,11 @@ Código, identificadores y commits en inglés; commits de una línea `tipo(xplai
 - Tras pulsar "Iniciar sesión" se comprueba cada 3 s; al detectarla se elige sola. Elegir otra cosa olvida el login pendiente, y una descarga de Ollama empezada antes de otra elección no la pisa (`choiceRound`).
 - Sin ningún modelo utilizable, fuera de la primera vez, aparece el asistente de Ollama.
 - Recomienda `qwen3:4b-instruct` (2,5 GB) con 10 GB de RAM o más, y `qwen3:1.7b` (1,4 GB) con menos.
-- Abre la descarga oficial de Ollama en el navegador; la app nunca descarga ni ejecuta instaladores.
+- **Instalar Ollama.** En Windows con winget, «Instalar Ollama» ejecuta `winget install --id Ollama.Ollama --exact --source winget --silent` sin consola, y al terminar el modelo se descarga solo: el usuario solo espera.
+  - La app sigue sin descargar ni ejecutar instaladores por su cuenta: winget baja el paquete del catálogo de Microsoft y comprueba su hash.
+  - El instalador de Ollama es por usuario (`PrivilegesRequired=lowest`), así que no pide administrador, y arranca Ollama al terminar (su `[Run]` no lleva `skipifsilent`).
+  - Sin winget, en Linux o si winget falla, se abre la descarga oficial en el navegador, como antes.
+  - Sin probar: la instalación real en un equipo sin Ollama. Comprobado que winget acepta todos los argumentos.
 - La selección que había pendiente se explica sola al terminar.
 - El modelo guardado solo se sustituye si ha desaparecido de verdad. Con Ollama cerrado se conserva, para no pasar en silencio a una suscripción cuando Ollama arranca más tarde que la app.
 
@@ -175,6 +179,7 @@ Código, identificadores y commits en inglés; commits de una línea `tipo(xplai
 ## Pendiente
 
 - Detectar opencode como otra opción de la primera vez.
+- **Gemini con la suscripción Google AI Pro (aparcado por el dueño).** Desde el 18-6-2026 Gemini CLI no acepta "Login with Google" con cuentas personales (Pro y Ultra incluidas); Google remite a Antigravity CLI (`agy`). `agy -p` con `--output-format stream-json` serviría (texto en `step_update` con `step_type: agent_response`, fin en `result`), pero no tiene opción documentada para desactivar herramientas: en modo sin interfaz edita ficheros y ejecuta órdenes "seguras" sin preguntar, y siempre lee la configuración del usuario. Con texto seleccionado no fiable eso es inaceptable. Retomarlo cuando `agy` permita desactivar todas las herramientas.
 - "Sign in with ChatGPT" oficial, para usar ChatGPT sin Codex.
 - Actualizador automático (plugin `updater` de Tauri + GitHub Releases).
 - Ideas para aprender que el dueño no eligió en la v2: perfil "lo que ya sé", "Explícamelo tú" (técnica Feynman) y repaso espaciado enviando tarjetas a Anki (AnkiConnect).

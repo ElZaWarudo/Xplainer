@@ -44,7 +44,7 @@ Xplainer stays out of the way in the tray. Select the text, press <kbd>Alt</kbd>
 - **Save it as a note.** Export the conversation as a Markdown file to any folder, such as an Obsidian vault.
 - **Searchable history.** Conversations are kept on your computer, searchable without caring about accents or case, and you can pick one up where you left it.
 - **Your models, no API bills.** Use Claude or ChatGPT through the subscription you already have, or a free model that runs on your computer with Ollama.
-- **Guided first run.** The first time, Xplainer asks which AI to use and shows what each one still needs: sign in to Claude or ChatGPT with their own login window, or install Ollama and download a free model sized for your RAM. From then on it just uses your choice; change it in ⚙ → *Elegir otra IA*.
+- **Guided first run.** The first time, Xplainer asks which AI to use and shows what each one still needs: sign in to Claude or ChatGPT with their own login window, or install Ollama (on Windows, with one click through winget) and download a free model sized for your RAM. From then on it just uses your choice; change it in ⚙ → *Elegir otra IA*.
 
 ## Install
 

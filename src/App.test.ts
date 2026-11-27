@@ -18,9 +18,12 @@ interface Backend {
     ollama_running: boolean;
     ollama_models: string[];
     clis: string[];
+    winget: boolean;
     recommended_model: string;
     recommended_size: string;
   };
+  /** What `install_ollama` does; succeeds at once when unset. */
+  install?: () => Promise<null>;
   /** Subscriptions signed in, as `check_accounts` reports them. */
   accounts: string[];
   /** What `ollama_loaded` answers; a promise keeps the popup checking the model. */
@@ -71,6 +74,7 @@ beforeEach(() => {
       ollama_running: true,
       ollama_models: ["qwen3:4b-instruct"],
       clis: ["claude"],
+      winget: false,
       recommended_model: "qwen3:4b-instruct",
       recommended_size: "2,5 GB",
     },
@@ -92,7 +96,14 @@ beforeEach(() => {
         case "check_accounts":
           return [...backend.accounts];
         case "pull_ollama_model":
-          return backend.pull ?? null;
+          await backend.pull;
+          // As Ollama does: once downloaded, the model is listed.
+          if (!backend.setup.ollama_models.includes(args.model as string)) {
+            backend.setup = { ...backend.setup, ollama_models: [...backend.setup.ollama_models, args.model as string] };
+          }
+          return null;
+        case "install_ollama":
+          return backend.install ? backend.install() : null;
         case "sign_in":
           return backend.signIn ?? null;
         case "ollama_loaded":
@@ -262,6 +273,81 @@ describe("first-run choice", () => {
     expect(calls("pull_ollama_model").map((call) => call.args.model)).toEqual(["qwen3:4b-instruct"]);
     expect(app.find(".choices").exists()).toBe(false);
     expect(localStorage.getItem("xplainer.model")).toBe("ollama:qwen3:4b-instruct");
+  });
+
+  it("installs Ollama with winget and then downloads the model by itself", async () => {
+    backend.setup = { ...backend.setup, ollama_installed: false, ollama_running: false, ollama_models: [], winget: true };
+    backend.install = async () => {
+      // The installer starts Ollama when it finishes.
+      backend.setup = { ...backend.setup, ollama_installed: true, ollama_running: true };
+      return null;
+    };
+    const app = await open();
+    await choice(app, "Gratis, en tu ordenador").find("button").trigger("click");
+    expect(app.text()).toContain("Xplainer lo instala por ti con winget");
+    await buttonNamed(app, "Instalar Ollama").trigger("click");
+    await flushPromises();
+    expect(calls("install_ollama")).toHaveLength(1);
+    expect(calls("open_ollama_download")).toHaveLength(0);
+    expect(calls("pull_ollama_model").map((call) => call.args.model)).toEqual(["qwen3:4b-instruct"]);
+    expect(localStorage.getItem("xplainer.model")).toBe("ollama:qwen3:4b-instruct");
+  });
+
+  it("does not download the model by itself when another AI was chosen during the install", async () => {
+    let finish: () => void = () => {};
+    backend.setup = { ...backend.setup, ollama_installed: false, ollama_running: false, ollama_models: [], winget: true };
+    backend.install = () =>
+      new Promise((resolve) => {
+        finish = () => {
+          backend.setup = { ...backend.setup, ollama_installed: true, ollama_running: true };
+          resolve(null);
+        };
+      });
+    const app = await open();
+    await choice(app, "Gratis, en tu ordenador").find("button").trigger("click");
+    await buttonNamed(app, "Instalar Ollama").trigger("click");
+    await choice(app, "Claude").find("button").trigger("click");
+    finish();
+    await flushPromises();
+    // If the local setup shows again later (Claude uninstalled), no download starts by itself.
+    backend.setup = { ...backend.setup, clis: [] };
+    await app.find("select.model").trigger("focus");
+    await flushPromises();
+    expect(app.text()).toContain("Descarga el modelo recomendado");
+    expect(calls("pull_ollama_model")).toHaveLength(0);
+    expect(localStorage.getItem("xplainer.model")).toBe("claude");
+  });
+
+  it("still downloads by itself when Ollama was noticed before winget finished", async () => {
+    let finish: () => void = () => {};
+    backend.setup = { ...backend.setup, ollama_installed: false, ollama_running: false, ollama_models: [], winget: true };
+    backend.install = () => new Promise((resolve) => (finish = () => resolve(null)));
+    const app = await open();
+    await choice(app, "Gratis, en tu ordenador").find("button").trigger("click");
+    await buttonNamed(app, "Instalar Ollama").trigger("click");
+    // The installer starts Ollama before winget exits, and another check sees it.
+    backend.setup = { ...backend.setup, ollama_installed: true, ollama_running: true };
+    await explain("handshake");
+    await flushPromises();
+    expect(app.text()).toContain("Descarga el modelo recomendado");
+    finish();
+    await flushPromises();
+    expect(calls("pull_ollama_model").map((call) => call.args.model)).toEqual(["qwen3:4b-instruct"]);
+  });
+
+  it("offers the official download when winget fails", async () => {
+    backend.setup = { ...backend.setup, ollama_installed: false, ollama_running: false, ollama_models: [], winget: true };
+    backend.install = async () => {
+      throw "No se pudo instalar Ollama (winget terminó con el código 0x8a150014).";
+    };
+    const app = await open();
+    await choice(app, "Gratis, en tu ordenador").find("button").trigger("click");
+    await buttonNamed(app, "Instalar Ollama").trigger("click");
+    await flushPromises();
+    expect(app.find(".error").text()).toContain("No se pudo instalar Ollama");
+    await buttonNamed(app, "Descargar Ollama").trigger("click");
+    expect(calls("open_ollama_download")).toHaveLength(1);
+    expect(calls("pull_ollama_model")).toHaveLength(0);
   });
 
   it("keeps a subscription chosen while the local model was still downloading", async () => {

@@ -49,6 +49,7 @@ Los datos de `src-tauri/tests/fixtures` son salidas reales de `claude -p`, `code
 - **A3.** Con Ollama cerrado se conserva el modelo elegido. Test de frontend: "keeps a chosen Ollama model while Ollama is closed".
 - **A4.** El modelo recomendado depende de la RAM. Test: "the_recommended_model_fits_the_memory".
 - **A5.** Instalar y abrir Ollama y descargar el modelo con barra de progreso. A mano, en un equipo sin Ollama.
+- **A5b.** En Windows con winget, «Instalar Ollama» lo instala sin salir de la app y el modelo se descarga solo; si winget falla, se ofrece la descarga oficial. Tests de frontend: "installs Ollama with winget and then downloads the model by itself", "offers the official download when winget fails". La instalación real, a mano en un equipo sin Ollama.
 
 ### 1 · Explicación según el tipo de texto
 - **E1.** El prompt lleva una estructura para términos, párrafos, código y errores, y la selección va con la ventana como pista. Test de frontend: "sends the selection with the window as a hint and the structured prompt".

@@ -638,6 +638,8 @@ struct Setup {
     ollama_models: Vec<String>,
     /// Subscription CLIs found on the PATH: "claude", "codex".
     clis: Vec<String>,
+    /// Ollama can be installed from here, with Windows' package manager.
+    winget: bool,
     /// A free local model that fits this computer, and its download size.
     recommended_model: String,
     recommended_size: String,
@@ -727,6 +729,7 @@ async fn check_setup() -> Result<Setup, String> {
                 .filter(|(_, program)| on_path(program))
                 .map(|(cli, _)| cli.to_string())
                 .collect(),
+            winget: cfg!(windows) && on_path("winget.exe"),
             recommended_model: model.into(),
             recommended_size: size.into(),
         }
@@ -739,6 +742,59 @@ async fn check_setup() -> Result<Setup, String> {
 #[tauri::command]
 fn open_ollama_download() -> Result<(), String> {
     open_url(OLLAMA_DOWNLOAD_URL)
+}
+
+/// Installs Ollama with winget, which downloads the package from Microsoft's catalog and checks
+/// its hash: Xplainer never downloads or runs an installer itself. Ollama's installer is per-user
+/// (no administrator prompt) and starts Ollama when it finishes.
+#[cfg(windows)]
+#[tauri::command]
+async fn install_ollama() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut winget = Command::new("winget");
+        winget.args([
+            "install",
+            "--id",
+            "Ollama.Ollama",
+            "--exact",
+            "--source",
+            "winget",
+            "--silent",
+            "--disable-interactivity",
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+        ]);
+        // Its output is not read, so it must not fill a pipe and block winget.
+        let mut child = background(&mut winget)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("No se pudo abrir winget: {error}"))?;
+        let deadline = Instant::now() + Duration::from_secs(20 * 60);
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => return Ok(()),
+                Ok(Some(status)) => {
+                    return Err(format!("No se pudo instalar Ollama (winget terminó con el código {:#x}).", status.code().unwrap_or(-1)))
+                }
+                Ok(None) if Instant::now() > deadline => {
+                    kill_tree(&mut child);
+                    return Err("La instalación de Ollama tardó demasiado y se ha cancelado.".into());
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(500)),
+                Err(error) => return Err(error.to_string()),
+            }
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "linux")]
+#[tauri::command]
+async fn install_ollama() -> Result<(), String> {
+    Err("En Linux, instala Ollama desde ollama.com.".into())
 }
 
 /// Starts Ollama when it is installed but closed (it normally starts with Windows).
@@ -1356,6 +1412,7 @@ pub fn run() {
             sign_in,
             open_install_page,
             open_ollama_download,
+            install_ollama,
             start_ollama,
             pull_ollama_model,
             preload_ollama,
